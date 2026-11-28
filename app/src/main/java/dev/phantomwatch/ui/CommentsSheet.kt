@@ -301,6 +301,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () ->
                         val kids = p.items.filter { it.parent != 0L }
                             .groupBy { it.parent }
                             .mapValues { (_, v) -> v.sortedBy { it.at } }
+                        val threadActions = ThreadActions(startReply) { actionsTarget = it }
                         LazyColumn(
                             Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
@@ -313,8 +314,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () ->
                                     onToggle = {
                                         open = if (root.id in open) open - root.id else open + root.id
                                     },
-                                    onReply = startReply,
-                                    onActions = { actionsTarget = it },
+                                    actions = threadActions,
                                 )
                             }
                         }
@@ -374,14 +374,8 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () ->
                 )
             }
             Composer(
-                input = input,
-                onInput = { input = it.take(500) },
-                sending = sending,
-                error = error?.let { stringResource(it) },
-                replyTo = replyName,
-                onCancelReply = cancelReply,
-                focus = focus,
-                onSubmit = submit,
+                field = ComposerField(input, { input = it.take(500) }, sending, focus),
+                ui = ComposerUi(error?.let { stringResource(it) }, replyName, cancelReply, submit),
             )
         }
         if (actionsTarget != null) {
@@ -501,20 +495,24 @@ private fun ActionRow(icon: Int, label: String, onClick: () -> Unit) {
     }
 }
 
+private data class ThreadActions(
+    val reply: (Social.Comment) -> Unit,
+    val actions: (Social.Comment) -> Unit,
+)
+
 @Composable
 private fun RootThread(
     root: Social.Comment,
     replies: List<Social.Comment>,
     open: Boolean,
     onToggle: () -> Unit,
-    onReply: (Social.Comment) -> Unit,
-    onActions: (Social.Comment) -> Unit,
+    actions: ThreadActions,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        RootRow(root, onReply, onActions)
+        RootRow(root, actions.reply, actions.actions)
         if (replies.isNotEmpty()) {
             if (open) {
-                replies.forEach { r -> ReplyRow(r, onReply, onActions) }
+                replies.forEach { r -> ReplyRow(r, actions.reply, actions.actions) }
                 ToggleRow(stringResource(R.string.comments_hide_replies), onToggle)
             } else {
                 val n = replies.size
@@ -631,38 +629,27 @@ private fun CommentBody(text: String, size: Int, line: Int, modifier: Modifier =
     }
 }
 
+private data class ComposerField(
+    val text: String,
+    val onChange: (String) -> Unit,
+    val sending: Boolean,
+    val focus: FocusRequester,
+)
+
+private data class ComposerUi(
+    val error: String?,
+    val replyTo: String?,
+    val onCancelReply: () -> Unit,
+    val onSubmit: () -> Unit,
+)
+
 @Composable
-private fun Composer(
-    input: String,
-    onInput: (String) -> Unit,
-    sending: Boolean,
-    error: String?,
-    replyTo: String?,
-    onCancelReply: () -> Unit,
-    focus: FocusRequester,
-    onSubmit: () -> Unit,
-) {
+private fun Composer(field: ComposerField, ui: ComposerUi) {
     Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(DividerInk))
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)) {
-            replyTo?.let { name ->
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.comments_replying_to, name), color = MetaInk, fontSize = 13.sp,
-                        fontFamily = WorkSans,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        stringResource(R.string.common_cancel), color = LinkInk, fontSize = 13.sp,
-                        fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable(onClick = onCancelReply).padding(horizontal = 4.dp),
-                    )
-                }
-            }
-            error?.let {
+            ui.replyTo?.let { ReplyBanner(it, ui.onCancelReply) }
+            ui.error?.let {
                 Text(
                     it, color = Color(0xFFF87171), fontSize = 12.sp, fontFamily = WorkSans,
                     modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
@@ -675,37 +662,56 @@ private fun Composer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicTextField(
-                    value = input,
-                    onValueChange = onInput,
-                    modifier = Modifier.weight(1f).focusRequester(focus),
+                    value = field.text,
+                    onValueChange = field.onChange,
+                    modifier = Modifier.weight(1f).focusRequester(field.focus),
                     textStyle = TextStyle(color = BodyInk, fontSize = 15.sp, fontFamily = WorkSans),
                     cursorBrush = SolidColor(MentionInk),
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { onSubmit() }),
-                    decorationBox = { field ->
+                    keyboardActions = KeyboardActions(onSend = { ui.onSubmit() }),
+                    decorationBox = { input ->
                         Box {
-                            if (input.isEmpty()) {
+                            if (field.text.isEmpty()) {
                                 Text(
                                     stringResource(R.string.comments_hint), color = MetaInk, fontSize = 15.sp,
                                     fontFamily = WorkSans,
                                 )
                             }
-                            field()
+                            input()
                         }
                     },
                 )
                 Box(
                     Modifier.size(32.dp).clip(CircleShape)
-                        .clickable(enabled = input.isNotBlank() && !sending) { onSubmit() },
+                        .clickable(enabled = field.text.isNotBlank() && !field.sending) { ui.onSubmit() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (input.isNotBlank()) {
+                    if (field.text.isNotBlank()) {
                         SendIcon(contentDescription = stringResource(R.string.comments_post), tint = SendInk, size = 20.dp)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReplyBanner(name: String, onCancel: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.comments_replying_to, name), color = MetaInk, fontSize = 13.sp,
+            fontFamily = WorkSans,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            stringResource(R.string.common_cancel), color = LinkInk, fontSize = 13.sp,
+            fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable(onClick = onCancel).padding(horizontal = 4.dp),
+        )
     }
 }
 

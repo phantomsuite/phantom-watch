@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -93,31 +95,39 @@ fun AvatarPickerScreen(onClose: () -> Unit, onPick: (String) -> Unit) {
                     fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
                 )
             }
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(104.dp),
-                state = rememberLazyGridState(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(28.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.fillMaxSize().weight(1f),
-            ) {
-                groups.forEach { (label, items) ->
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            stringResource(label), color = SettingsText2,
-                            fontFamily = WorkSans, fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                        )
-                    }
-                    items(items, key = { it.first }) { (name, bitmap) ->
-                        Image(
-                            bitmap,
-                            contentDescription = name,
-                            modifier = Modifier.size(100.dp).pressClick { onPick(name) },
-                        )
-                    }
-                }
+            AvatarGrid(groups, onPick)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.AvatarGrid(
+    groups: List<Pair<Int, List<Pair<String, ImageBitmap>>>>,
+    onPick: (String) -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(104.dp),
+        state = rememberLazyGridState(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize().weight(1f),
+    ) {
+        groups.forEach { (label, items) ->
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    stringResource(label), color = SettingsText2,
+                    fontFamily = WorkSans, fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                )
+            }
+            items(items, key = { it.first }) { (name, bitmap) ->
+                Image(
+                    bitmap,
+                    contentDescription = name,
+                    modifier = Modifier.size(100.dp).pressClick { onPick(name) },
+                )
             }
         }
     }
