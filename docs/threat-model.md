@@ -30,7 +30,8 @@ Comments use Supabase Auth. `Social.kt` stores the access token, refresh token,
 user id, expiry, name, email and picture in `community` preferences.
 `GoogleAuth.kt` gets the Google ID token through Credential Manager and sends
 it to Supabase. The app sends comments, votes and reports through Supabase
-RPCs, and row level security owns the write rules. Watch positions and cached
+RPCs, and the display name and avatar key through the REST API. Row level
+security owns the write rules. Watch positions and cached
 config stay in separate prefs and are not backed up.
 
 ## What is protected

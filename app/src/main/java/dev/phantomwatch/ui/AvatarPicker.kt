@@ -40,7 +40,7 @@ import dev.phantomwatch.ui.settings.SettingsText
 import dev.phantomwatch.ui.settings.SettingsText2
 
 @Composable
-fun AvatarPickerScreen(onClose: () -> Unit) {
+fun AvatarPickerScreen(onClose: () -> Unit, onPick: (String) -> Unit) {
     PlatformBackHandler(enabled = true, onBack = onClose)
     val context = LocalContext.current
     val avatars = remember {
@@ -114,7 +114,7 @@ fun AvatarPickerScreen(onClose: () -> Unit) {
                         Image(
                             bitmap,
                             contentDescription = name,
-                            modifier = Modifier.size(100.dp).pressClick { },
+                            modifier = Modifier.size(100.dp).pressClick { onPick(name) },
                         )
                     }
                 }

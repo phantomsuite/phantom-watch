@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import dev.phantomwatch.data.Account
 import dev.phantomwatch.ui.PlatformBackHandler
@@ -39,6 +40,7 @@ data class SettingsData(
     val updateVersion: String? = null,
     val account: Account? = null,
     val handle: String? = null,
+    val avatar: ImageBitmap? = null,
     val accountBusy: Boolean = false,
     val accountError: String? = null,
     val googleReady: Boolean = false,
@@ -50,7 +52,6 @@ data class SettingsData(
     val onValue: (String, Int) -> Unit,
     val onAction: (SettingsAction) -> Unit,
     val onSignIn: () -> Unit = {},
-    val onSignOut: () -> Unit = {},
     val onEditAvatar: (() -> Unit)? = null,
 )
 
@@ -99,6 +100,7 @@ fun SettingsScreen(data: SettingsData) {
                             width = settingsRailWidth(pane),
                             account = data.account,
                             handle = data.handle,
+                            avatar = data.avatar,
                             onEditAvatar = data.onEditAvatar,
                             onSelect = { index ->
                                 categories.getOrNull(index)?.let { data.onOpenCategory(it.id) }

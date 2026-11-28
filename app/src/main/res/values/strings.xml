@@ -117,6 +117,8 @@
 <string name="you_history_cleared">Watch history cleared</string>
 <string name="you_report_copied">Logs copied to clipboard</string>
 <string name="you_sign_in_failed">Sign-in failed. Try again.</string>
+<string name="you_name_saved">Saved</string>
+<string name="you_sign_in_cancelled">Google sign-in: %1$s</string>
 <string name="you_about_up_to_date">Phantom Watch is up to date</string>
 <string name="clips_empty">No clips to show right now.</string>
 <string name="whats_new_okay">Okay</string>

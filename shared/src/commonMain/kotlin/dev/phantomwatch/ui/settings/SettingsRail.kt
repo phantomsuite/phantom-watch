@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ internal fun SettingsRail(
     width: Dp,
     account: Account?,
     handle: String? = null,
+    avatar: ImageBitmap? = null,
     onEditAvatar: (() -> Unit)? = null,
     onSelect: (Int) -> Unit,
 ) {
@@ -65,6 +67,7 @@ internal fun SettingsRail(
             subtitle = account?.email ?: version,
             compact = true,
             picture = account?.picture,
+            avatar = avatar,
             anonymous = account == null,
             onEditAvatar = onEditAvatar,
         )

@@ -71,6 +71,7 @@ internal fun SettingsRoot(
                                     ?: stringResource(Res.string.you_profile_anonymous),
                             subtitle = account?.email ?: stringResource(Res.string.you_profile_note),
                             picture = account?.picture,
+                            avatar = data.avatar,
                             anonymous = account == null,
                             onEditAvatar = data.onEditAvatar,
                         )
@@ -97,15 +98,6 @@ internal fun SettingsRoot(
                         Modifier.padding(start = gutter, end = gutter, top = 24.dp, bottom = 8.dp),
                     )
                     CategoryList(app, categories, gutter, data.onOpenCategory, onOpen)
-                }
-                if (data.googleReady && data.account != null) {
-                    item("signout") {
-                        Column(Modifier.padding(start = gutter, end = gutter, top = 24.dp)) {
-                            SettingsDangerRow(Res.drawable.ic_row_logout, stringResource(Res.string.you_sign_out)) {
-                                data.onSignOut()
-                            }
-                        }
-                    }
                 }
             }
         }

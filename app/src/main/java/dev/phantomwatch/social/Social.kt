@@ -52,9 +52,52 @@ internal object Social {
 
     fun init(ctx: Context) {
         prefs = ctx.applicationContext.getSharedPreferences("community", Context.MODE_PRIVATE)
+        if (prefs?.getString("anon_handle", null).isNullOrEmpty()) {
+            val h = java.util.UUID.randomUUID().toString().filter { it.isDigit() }.take(4).padStart(4, '0')
+            prefs?.edit()?.putString("anon_handle", h)?.apply()
+        }
     }
 
     fun me(): String? = prefs?.getString("uid", null)
+
+    fun handle(): String? = prefs?.getString("anon_handle", null)
+
+    fun avatarKey(): String? = prefs?.getString("avatar_key", null)?.takeIf { it.isNotEmpty() }
+
+    fun setAvatarKey(key: String) {
+        prefs?.edit()?.putString("avatar_key", key)?.apply()
+    }
+
+    suspend fun loadAvatarKey(): String? {
+        val (at, uid) = session() ?: return null
+        val r = call("/rest/v1/profiles?user_id=eq.$uid&select=avatar_key", "GET", at)
+        if (r.code !in 200..299) return null
+        return runCatching {
+            org.json.JSONArray(r.body).optJSONObject(0)?.optString("avatar_key").orEmpty().ifBlank { null }
+        }.getOrDefault(null)
+    }
+
+    suspend fun updateName(name: String): Boolean {
+        val (at, _) = session() ?: return false
+        val body = JSONObject().put("data", JSONObject().put("full_name", name)).toString()
+        val r = call("/auth/v1/user", "PUT", at, body)
+        if (r.code !in 200..299) {
+            AppLog.d("community name ${r.code}")
+            return false
+        }
+        prefs?.edit()?.putString("name", name)?.apply()
+        return true
+    }
+
+    suspend fun saveAvatarKey(key: String): Boolean {
+        val (at, uid) = session() ?: return false
+        val body = JSONObject().put("user_id", uid).put("avatar_key", key).toString()
+        val r = call(
+            "/rest/v1/profiles", "POST", at, body,
+            mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
+        )
+        return r.code in 200..299
+    }
 
     fun account(): Account? {
         val p = prefs ?: return null
@@ -266,6 +309,7 @@ internal object Social {
             headers.forEach { (k, v) -> b.header(k, v) }
             when (method) {
                 "POST" -> b.post((body ?: "{}").toRequestBody(json))
+                "PUT" -> b.put((body ?: "{}").toRequestBody(json))
                 "DELETE" -> b.delete()
                 else -> b.get()
             }

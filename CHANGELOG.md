@@ -47,6 +47,8 @@
 - detail: air dates read relative to now, falling back to the raw ISO on bad input.
 - library: animated phantom on the empty state.
 - settings: Google-style sign-in pill and a guest avatar.
+- settings: the profile screen edits the full name, the picked avatar is stored on the
+  account and logout moved off the settings list.
 - community: authors can delete their own comments and only moderators hide them.
   The three-report auto flag is gone.
 - update: a GitHub release installs in app, with the signer and version pinned. The

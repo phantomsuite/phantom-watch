@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -87,6 +88,7 @@ internal fun SettingsAvatar(
     picture: String?,
     size: Dp,
     anonymous: Boolean = false,
+    avatar: ImageBitmap? = null,
     onEdit: (() -> Unit)? = null,
 ) {
     Box(
@@ -98,7 +100,12 @@ internal fun SettingsAvatar(
         ),
         contentAlignment = Alignment.Center,
     ) {
-        if (picture == null && anonymous) {
+        if (avatar != null) {
+            Image(
+                avatar, contentDescription = null, contentScale = ContentScale.Fit,
+                modifier = Modifier.size(size),
+            )
+        } else if (picture == null && anonymous) {
             Image(
                 painter = painterResource(Res.drawable.anonymous_avatar),
                 contentDescription = null,
@@ -139,6 +146,7 @@ internal fun SettingsAccountHeader(
     subtitle: String?,
     picture: String?,
     anonymous: Boolean = false,
+    avatar: ImageBitmap? = null,
     onEditAvatar: (() -> Unit)? = null,
 ) {
     val nameClick = if (onEditAvatar != null) Modifier.clickable(
@@ -147,7 +155,7 @@ internal fun SettingsAccountHeader(
         onClick = { onEditAvatar?.invoke() },
     ) else Modifier
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        SettingsAvatar(picture, 76.dp, anonymous, onEditAvatar)
+        SettingsAvatar(picture, 76.dp, anonymous, avatar, onEditAvatar)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -193,16 +201,17 @@ internal fun SettingsProfile(
     compact: Boolean = false,
     picture: String? = null,
     anonymous: Boolean = false,
+    avatar: ImageBitmap? = null,
     onEditAvatar: (() -> Unit)? = null,
 ) {
-    val avatar = if (compact) 44.dp else 96.dp
+    val avatarSize = if (compact) 44.dp else 96.dp
     val nameClick = if (onEditAvatar != null) Modifier.clickable(
         interactionSource = remember { MutableInteractionSource() },
         indication = null,
         onClick = { onEditAvatar?.invoke() },
     ) else Modifier
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        SettingsAvatar(picture, avatar, anonymous, onEditAvatar)
+        SettingsAvatar(picture, avatarSize, anonymous, avatar, onEditAvatar)
         Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -559,27 +568,6 @@ private fun ActionRow(item: SettingItem.Action, gutter: Dp, onClick: () -> Unit)
 @Composable
 internal fun BadgeDot() {
     Box(Modifier.padding(start = 6.dp, top = 4.dp).size(7.dp).background(Badge, CircleShape))
-}
-
-@Composable
-internal fun SettingsDangerRow(icon: DrawableResource, title: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = SettingsError,
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(Modifier.width(16.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, color = SettingsError)
-    }
 }
 
 @Composable
