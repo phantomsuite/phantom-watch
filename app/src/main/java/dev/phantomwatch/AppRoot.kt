@@ -193,27 +193,35 @@ internal fun AppRoot() {
         avatarKey ?: if (account == null) null else avatarFor(Social.me().orEmpty(), avatars)
     }
     val avatar = remember(selectedAvatar) { selectedAvatar?.let { avatarBitmap(context, it) } }
-    var nameBusy by remember { mutableStateOf(false) }
-    val saveName: (String) -> Unit = { value ->
-        if (!nameBusy && value != account?.name) {
-            nameBusy = true
+    val saveName: (String, (Boolean) -> Unit) -> Unit = { value, done ->
+        if (!accountBusy && value != account?.name) {
+            accountBusy = true
+            accountError = null
             scope.launch {
                 val ok = withContext(Dispatchers.IO) { Social.updateName(value) }
                 if (ok) {
                     youRev++
                     toast(context, R.string.you_name_saved)
+                } else {
+                    accountError = context.getString(R.string.you_name_failed)
                 }
-                nameBusy = false
+                accountBusy = false
+                done(ok)
             }
-        }
+        } else done(true)
     }
     LaunchedEffect(account != null) {
         if (account == null) return@LaunchedEffect
-        val key = Social.avatarKey()
-        if (key != null) withContext(Dispatchers.IO) { Social.saveAvatarKey(key) }
-        else withContext(Dispatchers.IO) { Social.loadAvatarKey() }?.let {
-            Social.setAvatarKey(it)
-            youRev++
+        val local = Social.avatarKey()
+        val remote = withContext(Dispatchers.IO) { Social.loadAvatarKey() }
+        if (Social.avatarKey() != local) return@LaunchedEffect
+        if (remote != null) {
+            if (local != remote) {
+                Social.setAvatarKey(remote)
+                youRev++
+            }
+        } else if (local != null) {
+            withContext(Dispatchers.IO) { Social.saveAvatarKey(local) }
         }
     }
     LaunchedEffect(Unit) {
