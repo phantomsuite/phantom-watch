@@ -62,10 +62,12 @@ internal object Social {
 
     fun handle(): String? = prefs?.getString("anon_handle", null)
 
-    fun avatarKey(): String? = prefs?.getString("avatar_key", null)?.takeIf { it.isNotEmpty() }
+    private fun avatarPref(): String = "avatar_key_" + (me() ?: "local")
+
+    fun avatarKey(): String? = prefs?.getString(avatarPref(), null)?.takeIf { it.isNotEmpty() }
 
     fun setAvatarKey(key: String) {
-        prefs?.edit()?.putString("avatar_key", key)?.apply()
+        prefs?.edit()?.putString(avatarPref(), key)?.apply()
     }
 
     suspend fun loadAvatarKey(): String? {
