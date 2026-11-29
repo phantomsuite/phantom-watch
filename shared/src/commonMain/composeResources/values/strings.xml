@@ -103,7 +103,7 @@
 <string name="you_profile_email_address">Email address</string>
 <string name="you_profile_logout">Log out</string>
 <string name="you_profile_logout_note">You can sign back in anytime.</string>
-<string name="you_logout_title">Log out?</string>
+<string name="you_logout_title">Confirm Logout?</string>
 <string name="you_title_settings">Settings</string>
 <string name="you_section_playback">Playback</string>
 <string name="you_section_app">App</string>
