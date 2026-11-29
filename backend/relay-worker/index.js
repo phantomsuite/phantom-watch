@@ -109,7 +109,7 @@ async function handleProxy(req, url, env) {
   // opensubtitles anubis challenges cloudflare with 401, oracle passes
   // the signature is host agnostic
   if (up.status === 403 || up.status === 427 ||
-    (up.status === 401 && /opensubtitles/i.test(hostOf(upstream)))) {
+    (up.status === 401 && /opensubtitles/i.test(new URL(upstream).hostname))) {
     await up.body?.cancel().catch(() => {});
     return viaOracle(req, url, env);
   }
