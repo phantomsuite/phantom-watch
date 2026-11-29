@@ -94,7 +94,8 @@ fun ProfileScreen(
     val pickAvatar = { focus.clearFocus(); onPickAvatar() }
     val closeWithSave = {
         val next = nameDraft.trim()
-        if (next.isNotEmpty() && next != name && !busy) {
+        if (busy) Unit
+        else if (next.isNotEmpty() && next != name) {
             onSaveName(next) { ok -> if (ok) onClose() }
         } else onClose()
     }
