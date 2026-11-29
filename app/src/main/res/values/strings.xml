@@ -96,6 +96,7 @@
 <string name="comments_report_title">Report comment</string>
 <string name="comments_report_body">Choose the reason for your report.</string>
 <string name="comments_report">Report</string>
+    <string name="comments_actions">Comment actions</string>
 <string name="comments_copy">Copy</string>
 <string name="comments_reply">Reply</string>
 <string name="comments_react">React to this comment</string>
@@ -118,6 +119,7 @@
 <string name="you_report_copied">Logs copied to clipboard</string>
 <string name="you_sign_in_failed">Sign-in failed. Try again.</string>
 <string name="you_name_saved">Saved</string>
+    <string name="you_name_failed">Could not save name. Try again.</string>
 <string name="you_sign_in_cancelled">Google sign-in: %1$s</string>
 <string name="you_about_up_to_date">Phantom Watch is up to date</string>
 <string name="clips_empty">No clips to show right now.</string>
