@@ -398,7 +398,7 @@ test('vidora decrypts the moscow token and binds opensubtitles', async () => {
       let body = '{}';
       if (u.includes('/moscow')) body = JSON.stringify({ sources: { Moscow: { url: token } } });
       else if (u === master) body = playlist;
-      else if (u.includes('rest.opensubtitles.org')) {
+      else if (new URL(u).hostname === 'rest.opensubtitles.org') {
         body = JSON.stringify([{ SubLanguageID: 'eng', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-abc/file/123' }]);
       }
       window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
@@ -434,7 +434,7 @@ test('vidora scopes subtitles to the requested episode', async () => {
       let body = '{}';
       if (u.includes('/moscow')) body = JSON.stringify({ sources: { Moscow: { url: token } } });
       else if (u === master) body = playlist;
-      else if (u.includes('rest.opensubtitles.org')) {
+      else if (new URL(u).hostname === 'rest.opensubtitles.org') {
         body = JSON.stringify([
           { SubLanguageID: 'eng', SubSeason: '1', SubEpisode: '9', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-wrong/file/1' },
           { SubLanguageID: 'eng', SubSeason: '2', SubEpisode: '5', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-right/file/2' },
