@@ -35,8 +35,8 @@ LINE_CAPS = {
 # still too big, must not grow until split
 LARGE_BASELINES = {
     "app/src/main/java/dev/phantomwatch/player/PlayerPanel.kt": 914,
-    "app/src/main/java/dev/phantomwatch/player/PlayerScreen.kt": 1433,
-    "scripts/probe.js": 392,
+    "app/src/main/java/dev/phantomwatch/player/PlayerScreen.kt": 1424,
+    "scripts/probe.js": 391,
 }
 
 # baseline outliving its file makes next reader hunt for rename
