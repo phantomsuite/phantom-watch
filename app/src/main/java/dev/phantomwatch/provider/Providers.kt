@@ -116,6 +116,7 @@ object Providers {
                     val t0 = System.currentTimeMillis()
                     val imdb = async { Tmdb.imdbOf(tmdbId, kind, RemoteConfig.tmdbKey()) }
                     val order = listOf("hianime", "allanime", "paradise", "rock", "vix", "zee", "vap", "vidlink")
+                    val imdbLegs = setOf("vap", "vidora")
                     val names = order + RemoteConfig.providerNames().filter { it !in order }
                     val ch = Channel<LegResult>(Channel.UNLIMITED)
                     val jobs = names.map { name ->
@@ -125,7 +126,7 @@ object Providers {
                                 ch.send(LegResult(name, emptyList(), emptyList(), true, 0))
                                 return@launch
                             }
-                            val imdbArg = if (name == "vap" || name == "vidora") imdb.await() else null
+                            val imdbArg = if (name in imdbLegs) imdb.await() else null
                             val args = jsArgs(name, tmdbId, kind, season, episode, title, imdbArg)
                             val js = JsProviders.resolve(name, args, legBudget(name))
                             if (js == null) AppLog.d("leg $name no js result")
