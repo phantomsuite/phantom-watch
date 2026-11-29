@@ -244,7 +244,7 @@ fun ProfileScreen(
                     Spacer(Modifier.height(27.dp))
                     ProfileField(
                         stringResource(Res.string.you_profile_full_name), nameDraft,
-                        editable = true, onValueChange = { nameDraft = it },
+                        editable = !busy, onValueChange = { nameDraft = it },
                     )
                     Spacer(Modifier.height(21.dp))
                     if (error != null) {

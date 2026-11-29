@@ -212,8 +212,9 @@ internal fun AppRoot() {
     }
     LaunchedEffect(account != null) {
         if (account == null) return@LaunchedEffect
-        val remote = withContext(Dispatchers.IO) { Social.loadAvatarKey() }
         val local = Social.avatarKey()
+        val remote = withContext(Dispatchers.IO) { Social.loadAvatarKey() }
+        if (Social.avatarKey() != local) return@LaunchedEffect
         if (remote != null) {
             if (local != remote) {
                 Social.setAvatarKey(remote)
