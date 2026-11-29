@@ -270,7 +270,7 @@ async function run(leg, job, info) {
     tmdbBase: (cfg.services && cfg.services.tmdb && cfg.services.tmdb.base) || 'https://api.themoviedb.org/3',
     cfg: cfg.legs[leg],
   };
-  if (leg === 'vap') args.imdb = info.imdb;
+  if (leg === 'vap' || leg === 'vidora') args.imdb = info.imdb;
   const { r, trace, err } = await runLeg(leg, args);
   const ms = Date.now() - t0;
   if (err) return { provider: leg, ok: false, formats: 0, max: null, enSubs: false, ms, err: 'js ' + err + note(trace) };

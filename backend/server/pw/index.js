@@ -97,7 +97,7 @@ async function runOne(leg, job, info) {
     tmdbBase: (cfg.services && cfg.services.tmdb && cfg.services.tmdb.base) || 'https://api.themoviedb.org/3',
     cfg: cfg.legs[leg],
   };
-  if (leg === 'vap') args.imdb = info.imdb;
+  if (leg === 'vap' || leg === 'vidora') args.imdb = info.imdb;
   const t0 = Date.now();
   const { r, err } = await pw.runLeg(leg, args);
   const ms = Date.now() - t0;

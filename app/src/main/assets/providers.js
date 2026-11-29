@@ -286,7 +286,8 @@
     if (ctx.imdb) return String(ctx.imdb).replace(/^tt/, '');
     if (!ctx.tmdbKey) return '';
     var base = ctx.tmdbBase || 'https://api.themoviedb.org/3';
-    var body = await get(base + '/' + (ctx.kind === 'movie' ? 'movie' : 'tv') + '/' + ctx.tmdbId + '?api_key=' + encodeURIComponent(ctx.tmdbKey), '', 8);
+    var path = (ctx.kind === 'movie' ? 'movie' : 'tv') + '/' + ctx.tmdbId + (ctx.kind === 'movie' ? '' : '/external_ids');
+    var body = await get(base + '/' + path + '?api_key=' + encodeURIComponent(ctx.tmdbKey), '', 8);
     try { return ((JSON.parse(body).imdb_id || '').match(/\d+/) || [''])[0]; } catch (e) { return ''; }
   }
 
