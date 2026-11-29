@@ -82,7 +82,7 @@ fun ProfileScreen(
     anonymous: Boolean,
     busy: Boolean,
     error: String?,
-    onSaveName: (String) -> Unit,
+    onSaveName: (String, (Boolean) -> Unit) -> Unit,
     onClose: () -> Unit,
     onPickAvatar: () -> Unit,
     onSignIn: () -> Unit,
@@ -94,8 +94,9 @@ fun ProfileScreen(
     val pickAvatar = { focus.clearFocus(); onPickAvatar() }
     val closeWithSave = {
         val next = nameDraft.trim()
-        if (next.isNotEmpty() && next != name) onSaveName(next)
-        onClose()
+        if (next.isNotEmpty() && next != name && !busy) {
+            onSaveName(next) { ok -> if (ok) onClose() }
+        } else onClose()
     }
     PlatformBackHandler(enabled = true, onBack = closeWithSave)
     val initials = remember(name) {
@@ -246,6 +247,13 @@ fun ProfileScreen(
                         editable = true, onValueChange = { nameDraft = it },
                     )
                     Spacer(Modifier.height(21.dp))
+                    if (error != null) {
+                        Text(
+                            error, color = SettingsError, fontFamily = WorkSans, fontSize = 12.sp,
+                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     ProfileField(
                         stringResource(Res.string.you_profile_email_address), subtitle.orEmpty(),
                         trailing = {
