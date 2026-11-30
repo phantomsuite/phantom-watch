@@ -100,6 +100,7 @@ import dev.phantomwatch.ui.avatarFor
 import dev.phantomwatch.ui.avatarNames
 import dev.phantomwatch.ui.BrowseState
 import dev.phantomwatch.ui.ClipsScreen
+import dev.phantomwatch.ui.preloadClips
 import dev.phantomwatch.ui.DetailPane
 import dev.phantomwatch.ui.Geo
 import dev.phantomwatch.ui.countryChoiceCode
@@ -238,6 +239,10 @@ internal fun AppRoot() {
     }
     LaunchedEffect(browse.tab, update) {
         if (browse.tab == 3 && update != null && updateStage == 0) updateStage = 1
+    }
+    // user browses while clip keys and first stream warm in the background
+    LaunchedEffect(browse.trending) {
+        preloadClips(browse.trending, scope)
     }
     LaunchedEffect(PushOpen.about) {
         if (!PushOpen.about) return@LaunchedEffect

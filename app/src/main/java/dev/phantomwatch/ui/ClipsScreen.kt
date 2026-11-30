@@ -67,6 +67,7 @@ import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.player.TrailerBridge
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,6 +85,28 @@ internal suspend fun clipKeyOf(t: Title): String? {
     return Tmdb.clipKey(TmdbHost.key, t.kind, t.id)?.also { clipKeys[id] = it }
 }
 
+internal fun preloadClips(titles: List<Title>, scope: CoroutineScope) {
+    TrailerBridge.warm()
+    scope.launch {
+        if (titles.isEmpty()) return@launch
+        coroutineScope {
+            titles.forEach { t -> launch { withContext(ioDispatcher) { clipKeyOf(t) } } }
+        }
+        val first = titles.firstNotNullOfOrNull { t -> clipKeys["${t.kind}:${t.id}"] } ?: return@launch
+        withContext(ioDispatcher) { TrailerBridge.resolve(first) }
+    }
+}
+
+private fun warmClips(titles: List<Title>): List<Clip> {
+    val slots = arrayOfNulls<Clip>(titles.size)
+    titles.forEachIndexed { i, t ->
+        clipKeys["${t.kind}:${t.id}"]?.let { slots[i] = Clip(t, it) }
+    }
+    var n = 0
+    while (n < slots.size && slots[n] != null) n++
+    return slots.take(n).filterNotNull()
+}
+
 // one player at a time, pager that composes player per page churns codec and stalls
 @Composable
 fun ClipsScreen(
@@ -92,28 +115,33 @@ fun ClipsScreen(
     paused: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    var clips by remember(titles) { mutableStateOf<List<Clip>>(emptyList()) }
-    var loading by remember(titles) { mutableStateOf(true) }
+    val seed = remember(titles) { warmClips(titles) }
+    var clips by remember(titles) { mutableStateOf(seed) }
+    var loading by remember(titles) { mutableStateOf(seed.isEmpty() && titles.isNotEmpty()) }
     val density = LocalDensity.current
     val navBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     // tab pill floats over feed at navBottom + 8 + 64 so chrome starts 16 above
     val tabClear = navBottom + 76.dp
 
     LaunchedEffect(titles) {
-        loading = true
-        // boot token webview now, warm by the time a key lands
         TrailerBridge.warm()
         val slots = arrayOfNulls<Clip>(titles.size)
+        titles.forEachIndexed { i, t ->
+            clipKeys["${t.kind}:${t.id}"]?.let { slots[i] = Clip(t, it) }
+        }
+        // only ready prefix published, late reply never shifts open page
+        fun publish() {
+            var n = 0
+            while (n < slots.size && slots[n] != null) n++
+            clips = slots.take(n).filterNotNull()
+            loading = false
+        }
         coroutineScope {
             titles.forEachIndexed { i, t ->
-                launch {
+                if (slots[i] == null) launch {
                     val k = withContext(ioDispatcher) { clipKeyOf(t) } ?: return@launch
                     slots[i] = Clip(t, k)
-                    // only ready prefix published, late reply never shifts open page
-                    var n = 0
-                    while (n < slots.size && slots[n] != null) n++
-                    clips = slots.take(n).filterNotNull()
-                    loading = false
+                    publish()
                 }
             }
         }
@@ -129,9 +157,10 @@ fun ClipsScreen(
             )
             else -> {
                 val pager = rememberPagerState(pageCount = { clips.size })
-                // resolving is the slow half of a swipe, bridge caches 30 min
+                val curKey = clips.getOrNull(pager.currentPage)?.key
                 val nextKey = clips.getOrNull(pager.currentPage + 1)?.key
-                LaunchedEffect(nextKey) {
+                LaunchedEffect(curKey, nextKey) {
+                    curKey?.let { withContext(ioDispatcher) { TrailerBridge.resolve(it) } }
                     nextKey?.let { withContext(ioDispatcher) { TrailerBridge.resolve(it) } }
                 }
                 val warm = pager.currentPage + 1
@@ -158,14 +187,11 @@ private fun ClipPage(clip: Clip, stage: ClipStage, paused: Boolean, tabClear: Dp
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val dir = LocalLayoutDirection.current
-        // landscape puts nav bar and cutout on the side not bottom
         val side = with(density) {
             maxOf(WindowInsets.navigationBars.getRight(this, dir), WindowInsets.displayCutout.getRight(this, dir)).toDp()
         }
-        // short window needs room for title so expanded text cant take ten lines
         val cap = minOf(with(density) { 20.sp.toDp() * 10 }, (maxHeight - tabClear - 48.dp) * 0.55f)
         val frame = ClipFrame(tabClear, side, cap)
-        // tablet shows same reel as phone, one 9:16 column on black nothing beside
         val reel = minOf(640.dp, maxHeight * 0.85f)
         Box(Modifier.align(Alignment.Center).width(reel).fillMaxHeight().clipToBounds()) {
             ClipVideo(clip, stage, paused, frame)
@@ -262,9 +288,7 @@ private fun ClipOverview(overview: String, cap: Dp) {
     var open by remember(overview) { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val touch = remember { MutableInteractionSource() }
-    // only text that overflows keeps its drag away from pager
     val scrolls = open && scroll.maxValue > 0
-    // collapsed always shows top so first line is never leftover scroll
     LaunchedEffect(open) { if (!open) scroll.scrollTo(0) }
     Text(
         text = clipBody(overview, open), color = Color.White.copy(alpha = 0.94f), fontSize = 14.sp, lineHeight = 20.sp,
@@ -278,7 +302,7 @@ private fun ClipOverview(overview: String, cap: Dp) {
     )
 }
 
-// text sits inside pager so leftover drag at its ends flips the clip
+// text sits inside pager so leftover drag at its ends flips clip
 private object KeepPageScroll : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(0f, available.y)
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(0f, available.y)
