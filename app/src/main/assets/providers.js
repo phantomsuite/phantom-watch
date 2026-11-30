@@ -592,14 +592,15 @@
     try {
       var o = JSON.parse(meta);
       fullTitle = o.name || o.title || '';
-      title = fullTitle.split(':')[0].trim();
+      // tmdb movie titles keep the colon subtitle, cutting it matches the parent series
+      title = ctx.kind === 'movie' ? fullTitle : fullTitle.split(':')[0].trim();
       var genres = o.genres || [];
       for (var gi = 0; gi < genres.length; gi++) if (genres[gi].id === 16) { isAnim = true; break; }
     } catch (e) {}
     if (!isAnim) return skipped();
     if (!title) return empty();
     var gql = JSON.stringify({
-      query: 'query($s:String){Page(page:1,perPage:5){media(search:$s,type:ANIME,sort:[POPULARITY_DESC]){idMal episodes title{romaji english native} synonyms relations{edges{relationType node{idMal episodes}}}}}}',
+      query: 'query($s:String){Page(page:1,perPage:5){media(search:$s,type:ANIME,sort:[POPULARITY_DESC]){idMal format episodes title{romaji english native} synonyms relations{edges{relationType node{idMal episodes}}}}}}',
       variables: { s: title },
     });
     var resp = await postJson('https://graphql.anilist.co', 'https://anilist.co/', gql, 8);
@@ -608,6 +609,7 @@
     for (var mi = 0; mi < list.length; mi++) {
       var it = list[mi];
       if (!it || !it.idMal) continue;
+      if (ctx.kind === 'movie' && it.format === 'TV') continue;
       var cands = [it.title && it.title.romaji, it.title && it.title.english, it.title && it.title.native]
         .concat(it.synonyms || []).filter(Boolean).map(normTitle);
       if (cands.indexOf(want) >= 0 || cands.indexOf(wantFull) >= 0) { M = it; break; }
@@ -1514,10 +1516,11 @@
     var kind = ctx.kind === 'movie' ? 'movie' : 'tv';
     var meta = await get(base + '/' + kind + '/' + ctx.tmdbId + '?api_key=' + ctx.tmdbKey, 'https://www.themoviedb.org/', 10);
     if (meta === null) return empty();
-    var title = '', anim = false;
+    var title = '', fullTitle = '', anim = false;
     try {
       var o = JSON.parse(meta);
-      title = (o.name || o.title || '').split(':')[0].trim();
+      fullTitle = o.name || o.title || '';
+      title = ctx.kind === 'movie' ? fullTitle : fullTitle.split(':')[0].trim();
       var genres = o.genres || [];
       for (var gi = 0; gi < genres.length; gi++) if (genres[gi].id === 16) { anim = true; break; }
     } catch (e) {}

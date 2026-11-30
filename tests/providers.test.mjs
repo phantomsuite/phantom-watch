@@ -457,3 +457,69 @@ test('vidora scopes subtitles to the requested episode', async () => {
   assert.ok(urls.some((u) => u.includes('/season-2/episode-5')));
   assert.deepEqual(res.subs.map((s) => s.url), ['https://dl.opensubtitles.org/en/download/subencoding-utf8/src-api/vrf-right/file/2']);
 });
+
+test('hianime resolves a movie to its own entry, not the series', async () => {
+  doneCalls.length = 0;
+  const asked = [];
+  await withHttp(
+    (id, json) => {
+      const req = JSON.parse(json);
+      asked.push(req.url);
+      let code = 200;
+      let body = '';
+      if (req.url.includes('/movie/503314')) {
+        body = JSON.stringify({ title: 'Dragon Ball Super: Broly', genres: [{ id: 16, name: 'Animation' }] });
+      } else if (req.url.includes('graphql.anilist.co')) {
+        const search = JSON.parse(req.body).variables.s;
+        const media = search === 'Dragon Ball Super: Broly'
+          ? [
+              { idMal: 30694, format: 'TV', episodes: 131, title: { romaji: 'Dragon Ball Super', english: 'Dragon Ball Super' } },
+              { idMal: 36946, format: 'MOVIE', episodes: 1, title: { romaji: 'Dragon Ball Super: Broly', english: 'Dragon Ball Super: Broly' } },
+            ]
+          : [{ idMal: 30694, format: 'TV', episodes: 131, title: { romaji: 'Dragon Ball Super', english: 'Dragon Ball Super' } }];
+        body = JSON.stringify({ data: { Page: { media } } });
+      }
+      window.__pwBridge.httpDone(id, JSON.stringify({ code, body }));
+    },
+    async () => {
+      window.__pwRun('h5', 'hianime', JSON.stringify({
+        kind: 'movie', tmdbId: '503314', tmdbKey: 'k', tmdbBase: 'https://api.themoviedb.org/3',
+      }));
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  );
+  assert.ok(asked.some((u) => u.includes('/stream/mal/36946/1/')));
+  assert.ok(!asked.some((u) => u.includes('/stream/mal/30694/')));
+});
+
+test('hianime never maps a movie to a TV entry', async () => {
+  doneCalls.length = 0;
+  const asked = [];
+  await withHttp(
+    (id, json) => {
+      const req = JSON.parse(json);
+      asked.push(req.url);
+      let body = '';
+      if (req.url.includes('/movie/503314')) {
+        body = JSON.stringify({ title: 'Dragon Ball Super: Broly', genres: [{ id: 16, name: 'Animation' }] });
+      } else if (req.url.includes('graphql.anilist.co')) {
+        body = JSON.stringify({
+          data: {
+            Page: {
+              media: [{ idMal: 36946, format: 'TV', episodes: 131, title: { romaji: 'Dragon Ball Super: Broly', english: 'Dragon Ball Super: Broly' } }],
+            },
+          },
+        });
+      }
+      window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
+    },
+    async () => {
+      window.__pwRun('h6', 'hianime', JSON.stringify({
+        kind: 'movie', tmdbId: '503314', tmdbKey: 'k', tmdbBase: 'https://api.themoviedb.org/3',
+      }));
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  );
+  assert.deepEqual(JSON.parse(doneCalls[0].out).formats, []);
+  assert.ok(!asked.some((u) => u.includes('/stream/mal/')));
+});
