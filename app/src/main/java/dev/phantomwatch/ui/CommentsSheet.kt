@@ -15,6 +15,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -529,23 +530,30 @@ private fun RootRow(
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
 ) {
+    var vote by remember(c.id) { mutableStateOf(0) }
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)
             .pointerInput(c.id) { detectTapGestures(onLongPress = { onActions(c) }) },
     ) {
-        CommentAvatar(c.author, 40.dp)
+        CommentAvatar(c, 40.dp)
         Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
-            NameRow(c, 14, 12) { onActions(c) }
+            NameRow(c, 14, 12)
             Spacer(Modifier.height(4.dp))
             CommentBody(c.body, 15, 22, Modifier.padding(start = 4.dp))
             Spacer(Modifier.height(2.dp))
-            Text(
-                stringResource(R.string.comments_reply), color = MetaInk, fontSize = 13.sp, fontFamily = WorkSans,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
-                    .padding(horizontal = 2.dp).heightIn(min = 32.dp).offset(x = (-4).dp),
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.comments_reply), color = MetaInk, fontSize = 13.sp, fontFamily = WorkSans,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
+                        .padding(horizontal = 2.dp).heightIn(min = 32.dp).offset(x = (-4).dp),
+                )
+                Spacer(Modifier.weight(1f))
+                CommentVote(up = true, active = vote == 1) { vote = if (vote == 1) 0 else 1 }
+                Spacer(Modifier.width(6.dp))
+                CommentVote(up = false, active = vote == -1) { vote = if (vote == -1) 0 else -1 }
+            }
         }
     }
 }
@@ -556,24 +564,47 @@ private fun ReplyRow(
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
 ) {
+    var vote by remember(c.id) { mutableStateOf(0) }
     Row(
         Modifier.fillMaxWidth().padding(start = 48.dp, top = 8.dp)
             .pointerInput(c.id) { detectTapGestures(onLongPress = { onActions(c) }) },
     ) {
-        CommentAvatar(c.author, 24.dp)
+        CommentAvatar(c, 24.dp)
         Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
-            NameRow(c, 14, 12) { onActions(c) }
+            NameRow(c, 14, 12)
             Spacer(Modifier.height(3.dp))
             CommentBody(c.body, 14, 20, Modifier.padding(start = 4.dp))
             Spacer(Modifier.height(1.dp))
-            Text(
-                stringResource(R.string.comments_reply), color = MetaInk, fontSize = 13.sp, fontFamily = WorkSans,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
-                    .padding(horizontal = 2.dp).heightIn(min = 28.dp).offset(x = (-4).dp),
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.comments_reply), color = MetaInk, fontSize = 13.sp, fontFamily = WorkSans,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
+                        .padding(horizontal = 2.dp).heightIn(min = 28.dp).offset(x = (-4).dp),
+                )
+                Spacer(Modifier.weight(1f))
+                CommentVote(up = true, active = vote == 1) { vote = if (vote == 1) 0 else 1 }
+                Spacer(Modifier.width(6.dp))
+                CommentVote(up = false, active = vote == -1) { vote = if (vote == -1) 0 else -1 }
+            }
         }
+    }
+}
+
+// local toggle only, backend vote not wired yet
+@Composable
+private fun CommentVote(up: Boolean, active: Boolean, onToggle: () -> Unit) {
+    Box(
+        Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(if (up) R.drawable.ic_like else R.drawable.ic_dislike),
+            contentDescription = if (up) stringResource(R.string.comments_like) else stringResource(R.string.comments_unlike),
+            tint = if (active) Color.White else MetaInk,
+            modifier = Modifier.size(16.dp).graphicsLayer { if (!up) scaleX = -1f },
+        )
     }
 }
 
@@ -591,7 +622,7 @@ private fun ToggleRow(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NameRow(c: Social.Comment, nameSize: Int, metaSize: Int, onActions: () -> Unit) {
+private fun NameRow(c: Social.Comment, nameSize: Int, metaSize: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             "@${c.author}", color = BodyInk, fontSize = nameSize.sp, fontFamily = WorkSans,
@@ -605,12 +636,6 @@ private fun NameRow(c: Social.Comment, nameSize: Int, metaSize: Int, onActions: 
                 modifier = Modifier.padding(start = 13.dp),
             )
         }
-        Icon(
-            painter = painterResource(R.drawable.ic_more_vert),
-            contentDescription = stringResource(R.string.comments_actions),
-            tint = MetaInk,
-            modifier = Modifier.size(24.dp).clickable(onClick = onActions),
-        )
     }
 }
 
@@ -722,13 +747,19 @@ private fun ReplyBanner(name: String, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun CommentAvatar(handle: String, size: androidx.compose.ui.unit.Dp) {
+private fun CommentAvatar(c: Social.Comment, size: androidx.compose.ui.unit.Dp) {
+    val ctx = LocalContext.current
+    val image = remember(c.avatar) { c.avatar?.let { avatarBitmap(ctx, it) } }
+    if (image != null) {
+        Image(bitmap = image, contentDescription = null, modifier = Modifier.size(size))
+        return
+    }
     Box(
         Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            handle.trimStart('@').firstOrNull()?.uppercase() ?: "?",
+            c.author.trimStart('@').firstOrNull()?.uppercase() ?: "?",
             color = Slate300, fontSize = (size.value * 0.36f).sp, fontFamily = WorkSans,
             fontWeight = FontWeight.Medium,
         )

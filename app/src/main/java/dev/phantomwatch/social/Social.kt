@@ -31,6 +31,7 @@ internal object Social {
         val author: String,
         val parent: Long,
         val mine: Boolean = false,
+        val avatar: String? = null,
     )
 
     enum class ReportReason(val wire: String) {
@@ -180,19 +181,40 @@ internal object Social {
             ?: call("$base&select=id,body,created_at,user_id", "GET", at, headers = headers)
         if (r.code !in 200..299) return null
         val arr = runCatching { JSONArray(r.body) }.getOrNull() ?: return null
-        val items = (0 until arr.length()).mapNotNull { i ->
+        val raw = (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val uid = o.optString("user_id")
             Comment(
                 id = o.optLong("id"),
                 body = o.optString("body"),
                 at = parseTime(o.optString("created_at")),
-                author = o.optString("user_id").take(4),
+                author = uid.take(4),
                 parent = o.optLong("parent_id"),
-                mine = o.optString("user_id") == me(),
-            )
+                mine = uid == me(),
+            ) to uid
         }
+        val keys = avatarKeys(raw.map { it.second }.distinct())
+        val items = raw.map { (c, uid) -> c.copy(avatar = keys[uid]) }
         val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: items.size
         return Page(items, total)
+    }
+
+    private suspend fun avatarKeys(ids: List<String>): Map<String, String> {
+        if (ids.isEmpty()) return emptyMap()
+        val (at, _) = session() ?: return emptyMap()
+        val csv = ids.joinToString(",") { "\"$it\"" }
+        val r = call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key", "GET", at)
+        if (r.code !in 200..299) return emptyMap()
+        return runCatching {
+            val out = HashMap<String, String>()
+            val a = JSONArray(r.body)
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                o.optString("avatar_key").takeIf { it.isNotEmpty() }
+                    ?.let { out[o.optString("user_id")] = it }
+            }
+            out
+        }.getOrDefault(emptyMap())
     }
 
     suspend fun post(kind: String, id: Int, text: String, parent: Long = 0): Int? {
