@@ -266,7 +266,7 @@ private fun SubtitleLayer(cues: String, style: Pair<Float, Float>?, topPx: Float
 @Composable
 private fun OutlinedSubtitleText(cues: String, textPx: Float, lift: Float) {
     val d = LocalDensity.current
-    val stroke = maxOf(1.8f, textPx * 0.055f)
+    val stroke = maxOf(2.4f, textPx * 0.085f)
     val size = with(d) { textPx.toSp() }
     val leading = with(d) { (textPx * 1.2f).toSp() }
     Box(
@@ -277,7 +277,7 @@ private fun OutlinedSubtitleText(cues: String, textPx: Float, lift: Float) {
             TextStyle(
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
-                shadow = Shadow(Color.Black.copy(alpha = 0.95f), blurRadius = textPx * 0.42f, offset = Offset(0f, textPx * 0.15f)),
+                shadow = Shadow(Color.Black, blurRadius = textPx * 0.45f, offset = Offset(0f, textPx * 0.16f)),
             ),
         ).forEach { look ->
             Text(
