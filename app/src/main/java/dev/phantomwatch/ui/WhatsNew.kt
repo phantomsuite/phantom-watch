@@ -246,7 +246,7 @@ private fun ColumnScope.WhatsNewBody(entry: WhatsNewEntry) {
             Spacer(Modifier.height(10.dp))
             Text(
                 entry.title,
-                color = Slate100,
+                color = Slate300,
                 fontFamily = Lilita,
                 fontSize = 22.sp,
             )
@@ -333,7 +333,7 @@ fun WhatsNewScreen(entries: List<WhatsNewEntry>, onClose: () -> Unit) {
                         Spacer(Modifier.height(10.dp))
                         Text(
                             entry.title,
-                            color = Slate100,
+                            color = Slate300,
                             fontFamily = WorkSans,
                             fontWeight = FontWeight.Bold,
                             fontSize = 22.sp,
