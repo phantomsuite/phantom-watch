@@ -86,7 +86,7 @@
 <string name="sources_finding_release">Finding best release…</string>
 <string name="sources_trying_direct">Trying direct streams…</string>
 <string name="sources_no_streams">No streams found</string>
-<string name="comments_count">(%1$d)</string>
+<string name="comments_count">%1$d</string>
 <string name="comments_close">Close comments</string>
 <string name="comments_unavailable">Comments unavailable</string>
 <string name="comments_tap_retry">Tap to retry</string>

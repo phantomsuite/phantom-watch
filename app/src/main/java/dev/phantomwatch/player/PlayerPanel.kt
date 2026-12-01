@@ -7,9 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -89,7 +87,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -185,9 +182,20 @@ fun PlayerPanel(
     var stats by remember(media.kind, media.id) {
         mutableStateOf(Social.cachedStats(media.kind, tmdbId) ?: Social.Stats())
     }
-    val scopeUi = rememberCoroutineScope()
     LaunchedEffect(media.kind, media.id) {
-        if (tmdbId > 0) Social.stats(media.kind, tmdbId)?.let { stats = it }
+        if (tmdbId > 0) {
+            Social.stats(media.kind, tmdbId)?.let { fresh -> stats = fresh.copy(comments = stats.comments) }
+            Social.commentCount(media.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
+        }
+    }
+
+    var commentsWasOpen by remember(media.kind, media.id) { mutableStateOf(false) }
+    LaunchedEffect(media.kind, media.id, showComments) {
+        val refresh = showComments || commentsWasOpen
+        commentsWasOpen = showComments
+        if (refresh && tmdbId > 0) {
+            Social.commentCount(media.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
+        }
     }
 
     val isTv = media.kind != "movie"
@@ -219,26 +227,14 @@ fun PlayerPanel(
         similar = list
     }
 
+    val scopeUi = rememberCoroutineScope()
     val cast: (Int) -> Unit = { v ->
         val prev = stats
         if (Social.enabled && tmdbId > 0) {
-            stats = if (prev.mine == v) {
-                prev.copy(
-                    mine = 0,
-                    likes = (prev.likes - if (v == Social.LIKE) 1 else 0).coerceAtLeast(0),
-                    dislikes = (prev.dislikes - if (v == Social.DISLIKE) 1 else 0).coerceAtLeast(0),
-                )
-            } else {
-                prev.copy(
-                    mine = v,
-                    likes = (prev.likes + (if (v == Social.LIKE) 1 else 0) -
-                        (if (prev.mine == Social.LIKE) 1 else 0)).coerceAtLeast(0),
-                    dislikes = (prev.dislikes + (if (v == Social.DISLIKE) 1 else 0) -
-                        (if (prev.mine == Social.DISLIKE) 1 else 0)).coerceAtLeast(0),
-                )
-            }
+            stats = prev.toggled(v)
             scopeUi.launch {
-                Social.vote(media.kind, tmdbId, v)?.let { stats = it } ?: run { stats = prev }
+                val updated = Social.vote(media.kind, tmdbId, v)
+                stats = updated?.copy(comments = stats.comments) ?: prev
             }
         }
     }
@@ -406,56 +402,6 @@ internal fun compactCount(n: Int): String = when {
 }
 
 @Composable
-private fun ThumbButton(
-    up: Boolean, stats: Social.Stats, size: Dp,
-    onVote: (Int) -> Unit,
-) {
-    val active = stats.mine == if (up) Social.LIKE else Social.DISLIKE
-    val fill by animateFloatAsState(if (active) 1f else 0f, tween(160), label = "thumb")
-    val tint by animateColorAsState(if (active) Color.White else Slate300, tween(160), label = "tint")
-    val pop = remember { Animatable(1f) }
-    var loaded by remember { mutableStateOf(false) }
-    LaunchedEffect(active) {
-        if (!loaded) {
-            loaded = true
-            return@LaunchedEffect
-        }
-        if (active) {
-            pop.snapTo(1.32f)
-            pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
-        }
-    }
-    Box(
-        Modifier.size(40.dp).clip(CircleShape)
-            .clickable { onVote(if (up) Social.LIKE else Social.DISLIKE) },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(if (up) R.drawable.ic_like else R.drawable.ic_dislike),
-            contentDescription = if (up) stringResource(R.string.player_like) else stringResource(R.string.player_dislike),
-            tint = tint,
-            modifier = Modifier.size(size).graphicsLayer {
-                alpha = 1f - fill
-                if (!up) scaleX = -1f
-            },
-        )
-        Icon(
-            painter = painterResource(
-                if (up) R.drawable.ic_like_filled else R.drawable.ic_dislike_filled,
-            ),
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(size).graphicsLayer {
-                alpha = fill
-                val s = (0.72f + 0.28f * fill) * pop.value
-                scaleX = if (up) s else -s
-                scaleY = s
-            },
-        )
-    }
-}
-
-@Composable
 private fun ActionIcon(onClick: () -> Unit = {}, content: @Composable () -> Unit) {
     Box(
         Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick),
@@ -490,7 +436,7 @@ private fun PlayerInfo(
 ) {
     val context = LocalContext.current
     var moreExpanded by remember { mutableStateOf(false) }
-    // hoisted above episode branch, fetch toggling it would flash chip cyan again
+    // only episode changes reset cyan, vote refresh must not
     var freshChip by remember { mutableStateOf(true) }
     LaunchedEffect(episode) {
         freshChip = true
@@ -552,10 +498,25 @@ private fun PlayerInfo(
                         Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                    ThumbButton(true, stats, 24.dp) { onVote(Social.LIKE) }
-                    ThumbButton(false, stats, 24.dp) { onVote(Social.DISLIKE) }
-                        ActionIcon(onClick = { onComments() }) {
-                            CommentIcon(contentDescription = stringResource(R.string.comments_title), tint = Slate300, size = 24.dp)
+                    ThumbButton(true, stats, 24.dp, onVote)
+                    ThumbButton(false, stats, 24.dp, onVote)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(40.dp).clip(CircleShape).clickable { onComments() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CommentIcon(contentDescription = stringResource(R.string.comments_title), tint = Slate300, size = 24.dp)
+                            }
+                            if (stats.comments > 0) {
+                                Text(
+                                    stringResource(R.string.comments_count, stats.comments),
+                                    color = Slate300,
+                                    fontSize = 16.sp,
+                                    fontFamily = WorkSans,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(start = 2.dp),
+                                )
+                            }
                         }
                         Spacer(Modifier.weight(1f))
                         Box {

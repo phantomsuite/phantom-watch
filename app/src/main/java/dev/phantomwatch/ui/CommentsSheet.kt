@@ -97,10 +97,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.airbnb.lottie.compose.LottieAnimation
-import com.airbnb.lottie.compose.LottieCompositionSpec
-import com.airbnb.lottie.compose.animateLottieCompositionAsState
-import com.airbnb.lottie.compose.rememberLottieComposition
 import dev.phantomwatch.R
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.social.Social
@@ -440,8 +436,8 @@ private fun ReactionRow() {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        listOf("a110.json", "a189.json", "a139.json", "a006.json", "a071.json", "a045.json", "a049.json").forEach { file ->
-            ReactionArt(file)
+        ReactionFiles.forEach { file ->
+            ReactionArt(file, 36.dp)
         }
     }
     Text(
@@ -449,29 +445,6 @@ private fun ReactionRow() {
         fontFamily = WorkSans, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
     )
-}
-
-@Composable
-private fun ReactionArt(file: String) {
-    val composition by rememberLottieComposition(LottieCompositionSpec.Asset("animated/$file"))
-    val anim by animateLottieCompositionAsState(
-        composition = composition,
-        iterations = 1,
-        isPlaying = true,
-        restartOnPlay = true,
-    )
-    val scale = when (file) {
-        "a110.json" -> 0.88f
-        "a189.json" -> 0.89f
-        else -> 1.02f
-    }
-    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-        LottieAnimation(
-            composition = composition,
-            progress = { anim },
-            modifier = Modifier.size(36.dp).graphicsLayer { scaleX = scale; scaleY = scale },
-        )
-    }
 }
 
 @Composable
@@ -592,7 +565,7 @@ private fun ReplyRow(
     }
 }
 
-// local toggle only, backend vote not wired yet
+// local toggle only; backend vote pending
 @Composable
 private fun CommentVote(up: Boolean, active: Boolean, onToggle: () -> Unit) {
     Box(
@@ -603,7 +576,7 @@ private fun CommentVote(up: Boolean, active: Boolean, onToggle: () -> Unit) {
             painter = painterResource(if (up) R.drawable.ic_like else R.drawable.ic_dislike),
             contentDescription = if (up) stringResource(R.string.comments_like) else stringResource(R.string.comments_unlike),
             tint = if (active) Color.White else MetaInk,
-            modifier = Modifier.size(16.dp).graphicsLayer { if (!up) scaleX = -1f },
+            modifier = Modifier.size(16.dp),
         )
     }
 }
