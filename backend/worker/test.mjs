@@ -92,13 +92,20 @@ await worker.scheduled({ scheduledTime: digestHour.getTime() }, digestEnv);
 assert.equal(sent.length, 1);
 assert.match(sent[0], /24h/);
 
-const { parseRows } = await import('./chart.mjs');
+const { parseRows, seasonTag } = await import('./chart.mjs');
 assert.deepEqual(parseRows('<span class="rank">01</span><img src="x"><button>Animals</button>'), ['Animals']);
 assert.deepEqual(parseRows('<span class="rank">02</span><img src="x"><button>Trinidad &amp; Tobago</button>'), ['Trinidad & Tobago']);
 assert.deepEqual(parseRows('<span class="rank">02</span><button>A Dog&#x27;s Perfect Christmas</button>'), ["A Dog's Perfect Christmas"]);
 assert.deepEqual(parseRows('<span class="rank">01</span><button>Pok&#xe9;mon</button>'), ['Pok\u00e9mon']);
 assert.deepEqual(parseRows('<span class="rank">01</span><button>no image</button>'), ['no image']);
 assert.deepEqual(parseRows('<span class="rank">01</span><td>no button</td>'), [], 'a rank without a title is not a row');
+assert.equal(seasonTag('From: Season 2'), 'S2');
+assert.equal(seasonTag('The Apothecary Diaries: Season 3'), 'S3');
+assert.equal(seasonTag('Severance: S2'), 'S2');
+assert.equal(seasonTag('Some Show: Part 2'), 'S2');
+assert.equal(seasonTag('Nate Bargatze: Good For Nathan'), '', 'no season, no tag');
+assert.equal(seasonTag('Raw: 2026 - November 23, 2026'), '', 'a date is not a season');
+assert.equal(seasonTag('The Altruists: Limited Series'), '', 'limited series is not a season');
 
 env.DB = db([]);
 assert.equal((await worker.fetch(new Request('https://x/top10?k=wrong&c=PH&t=t'), env)).status, 403);

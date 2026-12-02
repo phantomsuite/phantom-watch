@@ -4,7 +4,7 @@ const TMDB = 'https://api.themoviedb.org/3';
 const UA = 'Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36';
 const TTL = 6 * 3600;
 // bump when row shape changes, edge cache outlives a deploy
-const V = 4;
+const V = 5;
 const JSON_H = { 'content-type': 'application/json' };
 
 export async function handleChart(url) {
@@ -56,15 +56,22 @@ async function slugOf(code) {
 
 async function resolve(title, kind, tmdb) {
   // netflix hangs season and episode labels off show titles; the bare name is the better query
+  const tag = seasonTag(title);
   const bare = kind === 'tv'
     ? title.replace(/\s*:\s*(Season\s+\d+|S\d+.*|Limited Series|Part\s+\d+)\s*$/i, '').trim()
     : title;
   const tries = kind === 'tv' ? [bare, title.replace(/:.*$/, ''), title] : [title];
   for (const q of new Set(tries)) {
     const hit = await search(q, kind, tmdb);
-    if (hit) return hit;
+    if (hit) return { ...hit, tag };
   }
   return null;
+}
+
+// a season shows up as its own chart row, so the same show can hold three places
+export function seasonTag(title) {
+  const m = title.match(/:\s*(?:Season|S)\s*(\d+)\b/i) || title.match(/:\s*Part\s+(\d+)\s*$/i);
+  return m ? `S${m[1]}` : '';
 }
 
 async function search(q, kind, tmdb) {
