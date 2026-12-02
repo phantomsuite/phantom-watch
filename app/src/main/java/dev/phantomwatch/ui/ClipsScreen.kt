@@ -3,44 +3,43 @@ package dev.phantomwatch.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -48,177 +47,135 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.R
 import dev.phantomwatch.core.ioDispatcher
-import dev.phantomwatch.data.Title
-import dev.phantomwatch.data.Tmdb
-import dev.phantomwatch.data.TmdbHost
-import dev.phantomwatch.player.TrailerBridge
-import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import dev.phantomwatch.player.Preview
+import dev.phantomwatch.provider.DramaBear
 import kotlinx.coroutines.withContext
-
-private data class Clip(val title: Title, val key: String)
 
 private enum class ClipStage { Idle, Prewarm, Active }
 
-// survives tab switch which disposes this screen and refetches every key
-private val clipKeys = ConcurrentHashMap<String, String>()
+private data class ClipFrame(val tabClear: Dp, val side: Dp)
 
-internal suspend fun clipKeyOf(t: Title): String? {
-    val id = "${t.kind}:${t.id}"
-    clipKeys[id]?.let { return it }
-    return Tmdb.clipKey(TmdbHost.key, t.kind, t.id)?.also { clipKeys[id] = it }
-}
-
-internal fun preloadClips(titles: List<Title>, scope: CoroutineScope) {
-    TrailerBridge.warm()
-    scope.launch {
-        if (titles.isEmpty()) return@launch
-        coroutineScope {
-            titles.forEach { t -> launch { withContext(ioDispatcher) { clipKeyOf(t) } } }
-        }
-        val first = titles.firstNotNullOfOrNull { t -> clipKeys["${t.kind}:${t.id}"] } ?: return@launch
-        withContext(ioDispatcher) { TrailerBridge.resolve(first) }
-    }
-}
-
-private fun warmClips(titles: List<Title>): List<Clip> {
-    val slots = arrayOfNulls<Clip>(titles.size)
-    titles.forEachIndexed { i, t ->
-        clipKeys["${t.kind}:${t.id}"]?.let { slots[i] = Clip(t, it) }
-    }
-    var n = 0
-    while (n < slots.size && slots[n] != null) n++
-    return slots.take(n).filterNotNull()
-}
+private data class ClipState(val stage: ClipStage, val paused: Boolean)
 
 // one player at a time, pager that composes player per page churns codec and stalls
 @Composable
 fun ClipsScreen(
-    titles: List<Title>,
-    onOpen: (Title) -> Unit,
     paused: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val seed = remember(titles) { warmClips(titles) }
-    var clips by remember(titles) { mutableStateOf(seed) }
-    var loading by remember(titles) { mutableStateOf(seed.isEmpty() && titles.isNotEmpty()) }
+    var dramas by remember { mutableStateOf<List<DramaBear.Drama>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    // picked episode stays on page until tab left
+    val picked = remember { mutableStateMapOf<Int, Int>() }
+    var sheet by remember { mutableStateOf<DramaBear.Drama?>(null) }
     val density = LocalDensity.current
+    val dir = LocalLayoutDirection.current
     val navBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     // tab pill floats over feed at navBottom + 8 + 64 so chrome starts 16 above
     val tabClear = navBottom + 76.dp
+    val side = with(density) {
+        maxOf(WindowInsets.navigationBars.getRight(this, dir), WindowInsets.displayCutout.getRight(this, dir)).toDp()
+    }
+    val frame = ClipFrame(tabClear, side)
 
-    LaunchedEffect(titles) {
-        TrailerBridge.warm()
-        val slots = arrayOfNulls<Clip>(titles.size)
-        titles.forEachIndexed { i, t ->
-            clipKeys["${t.kind}:${t.id}"]?.let { slots[i] = Clip(t, it) }
-        }
-        // only ready prefix published, late reply never shifts open page
-        fun publish() {
-            var n = 0
-            while (n < slots.size && slots[n] != null) n++
-            clips = slots.take(n).filterNotNull()
-            loading = false
-        }
-        coroutineScope {
-            titles.forEachIndexed { i, t ->
-                if (slots[i] == null) launch {
-                    val k = withContext(ioDispatcher) { clipKeyOf(t) } ?: return@launch
-                    slots[i] = Clip(t, k)
-                    publish()
-                }
-            }
-        }
+    LaunchedEffect(Unit) {
+        dramas = withContext(ioDispatcher) { DramaBear.catalog() }
         loading = false
     }
 
     Box(modifier.fillMaxSize().background(Color.Black)) {
         when {
             loading -> CircularProgressIndicator(color = Cyan, strokeWidth = 3.dp, modifier = Modifier.align(Alignment.Center).size(32.dp))
-            clips.isEmpty() -> Text(
+            dramas.isEmpty() -> Text(
                 stringResource(R.string.clips_empty), color = Slate400, fontSize = 14.sp,
                 modifier = Modifier.align(Alignment.Center).padding(32.dp),
             )
             else -> {
-                val pager = rememberPagerState(pageCount = { clips.size })
-                val curKey = clips.getOrNull(pager.currentPage)?.key
-                val nextKey = clips.getOrNull(pager.currentPage + 1)?.key
-                LaunchedEffect(curKey, nextKey) {
-                    curKey?.let { withContext(ioDispatcher) { TrailerBridge.resolve(it) } }
-                    nextKey?.let { withContext(ioDispatcher) { TrailerBridge.resolve(it) } }
-                }
+                val pager = rememberPagerState(pageCount = { dramas.size })
                 val warm = pager.currentPage + 1
                 VerticalPager(state = pager, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { page ->
+                    val drama = dramas[page]
                     ClipPage(
-                        clip = clips[page],
-                        stage = when (page) {
-                            pager.currentPage -> ClipStage.Active
-                            warm -> ClipStage.Prewarm
-                            else -> ClipStage.Idle
-                        },
-                        paused = paused,
-                        tabClear = tabClear,
-                        onOpen = onOpen,
+                        drama = drama,
+                        episode = picked[drama.id] ?: 1,
+                        state = ClipState(
+                            stage = when (page) {
+                                pager.currentPage -> ClipStage.Active
+                                warm -> ClipStage.Prewarm
+                                else -> ClipStage.Idle
+                            },
+                            paused = paused,
+                        ),
+                        frame = frame,
+                        onEpisodes = { sheet = drama },
                     )
                 }
             }
         }
     }
+    sheet?.let { drama ->
+        EpisodesSheet(
+            drama = drama,
+            current = picked[drama.id] ?: 1,
+            onPick = {
+                picked[drama.id] = it
+                sheet = null
+            },
+            onDismiss = { sheet = null },
+        )
+    }
 }
 
 @Composable
-private fun ClipPage(clip: Clip, stage: ClipStage, paused: Boolean, tabClear: Dp, onOpen: (Title) -> Unit) {
+private fun ClipPage(
+    drama: DramaBear.Drama,
+    episode: Int,
+    state: ClipState,
+    frame: ClipFrame,
+    onEpisodes: () -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val density = LocalDensity.current
-        val dir = LocalLayoutDirection.current
-        val side = with(density) {
-            maxOf(WindowInsets.navigationBars.getRight(this, dir), WindowInsets.displayCutout.getRight(this, dir)).toDp()
-        }
-        val cap = minOf(with(density) { 20.sp.toDp() * 10 }, (maxHeight - tabClear - 48.dp) * 0.55f)
-        val frame = ClipFrame(tabClear, side, cap)
         val reel = minOf(640.dp, maxHeight * 0.85f)
         Box(Modifier.align(Alignment.Center).width(reel).fillMaxHeight().clipToBounds()) {
-            ClipVideo(clip, stage, paused, frame)
-            ClipOverlay(clip, frame, onOpen)
+            ClipVideo(drama, episode, state, frame)
+            ClipOverlay(drama, episode, frame, onEpisodes)
         }
     }
 }
 
-private data class ClipFrame(val tabClear: Dp, val side: Dp, val cap: Dp)
-
 @Composable
-private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: ClipFrame) {
-    val art = clip.title.backdrop ?: clip.title.poster
-    if (stage != ClipStage.Idle) {
+private fun ClipVideo(drama: DramaBear.Drama, episode: Int, state: ClipState, frame: ClipFrame) {
+    if (state.stage != ClipStage.Idle) {
         CompositionLocalProvider(
             LocalTrailerChrome provides TrailerChrome(
                 bottomInset = frame.tabClear,
                 muteBottom = frame.tabClear + 132.dp,
                 muteEnd = 42.dp + frame.side,
-                prewarm = stage == ClipStage.Prewarm,
-                paused = paused,
+                prewarm = state.stage == ClipStage.Prewarm,
+                paused = state.paused,
             ),
         ) {
-            TrailerHero(videoId = clip.key, poster = art, modifier = Modifier.fillMaxSize(), fit = true)
+            TrailerHero(
+                preview = Preview.Reel(drama.id, episode),
+                poster = drama.cover,
+                modifier = Modifier.fillMaxSize(),
+                fit = true,
+            )
         }
-    } else if (art != null) {
-        AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    } else {
+        AsyncImage(
+            model = drama.cover, contentDescription = null,
+            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+        )
     }
     Box(
         Modifier.fillMaxSize().background(
@@ -233,92 +190,79 @@ private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: Clip
 }
 
 @Composable
-private fun BoxScope.ClipOverlay(clip: Clip, frame: ClipFrame, onOpen: (Title) -> Unit) {
+private fun BoxScope.ClipOverlay(
+    drama: DramaBear.Drama,
+    episode: Int,
+    frame: ClipFrame,
+    onEpisodes: () -> Unit,
+) {
     Column(
         Modifier.align(Alignment.BottomStart)
             .padding(start = 16.dp, end = 108.dp + frame.side, bottom = frame.tabClear + 48.dp)
             .fillMaxWidth(),
     ) {
-        Column(Modifier.clickable { onOpen(clip.title) }) {
+        Column(Modifier.clickable(onClick = onEpisodes)) {
             Text(
-                clip.title.title, color = Color.White, fontSize = 23.sp, lineHeight = 27.sp,
+                drama.title, color = Color.White, fontSize = 23.sp, lineHeight = 27.sp,
                 fontFamily = Lilita, fontWeight = FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            ClipTags(clip.title, Modifier.padding(top = 7.dp))
+            Text(
+                text = stringResource(R.string.clips_episodes, episode, drama.eps.coerceAtLeast(1)),
+                color = Color.White.copy(alpha = 0.86f), fontSize = 13.sp,
+                modifier = Modifier.padding(top = 7.dp),
+            )
         }
-        clip.title.overview?.takeIf { it.isNotBlank() }?.let { ClipOverview(it, frame.cap) }
     }
-    ClipPoster(clip.title, frame.side, frame.tabClear, onOpen)
+    ClipPoster(drama, frame, onEpisodes)
 }
 
 @Composable
-private fun BoxScope.ClipPoster(t: Title, side: Dp, tabClear: Dp, onOpen: (Title) -> Unit) {
-    val poster = t.poster ?: return
+private fun BoxScope.ClipPoster(drama: DramaBear.Drama, frame: ClipFrame, onEpisodes: () -> Unit) {
     AsyncImage(
-        model = poster, contentDescription = t.title, contentScale = ContentScale.Crop,
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 15.dp + side, bottom = tabClear + 34.dp)
+        model = drama.cover, contentDescription = drama.title, contentScale = ContentScale.Crop,
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 15.dp + frame.side, bottom = frame.tabClear + 34.dp)
             .size(88.dp).clip(CircleShape)
             .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-            .clickable { onOpen(t) },
+            .clickable(onClick = onEpisodes),
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ClipTags(t: Title, modifier: Modifier = Modifier) {
-    val rating = t.rating?.takeIf { it > 0.0 }?.let { "%.1f".format(it) }
-    val rest = listOfNotNull(
-        t.year?.takeIf { it.isNotBlank() },
-        stringResource(if (t.kind == "tv") R.string.detail_kind_series else R.string.detail_kind_movie),
-    ).joinToString("  •  ")
-    val tint = Color.White.copy(alpha = 0.86f)
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (rating != null) {
-            Icon(painterResource(R.drawable.ic_star), contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
-            Text(rating, color = tint, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, end = 10.dp))
-        }
+private fun EpisodesSheet(
+    drama: DramaBear.Drama,
+    current: Int,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
         Text(
-            if (rating != null) "•  $rest" else rest, color = tint, fontSize = 13.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            stringResource(R.string.player_episodes), color = Color.White, fontSize = 16.sp,
+            fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 20.dp, bottom = 12.dp),
         )
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(48.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+        ) {
+            items(drama.eps.coerceAtLeast(1)) { i ->
+                val n = i + 1
+                val on = n == current
+                Box(
+                    Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+                        .background(if (on) Cyan.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, if (on) Cyan else Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                        .clickable { onPick(n) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "$n", color = if (on) Color.White else Color.White.copy(alpha = 0.82f),
+                        fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
     }
-}
-
-@Composable
-private fun ClipOverview(overview: String, cap: Dp) {
-    var open by remember(overview) { mutableStateOf(false) }
-    val scroll = rememberScrollState()
-    val touch = remember { MutableInteractionSource() }
-    val scrolls = open && scroll.maxValue > 0
-    LaunchedEffect(open) { if (!open) scroll.scrollTo(0) }
-    Text(
-        text = clipBody(overview, open), color = Color.White.copy(alpha = 0.94f), fontSize = 14.sp, lineHeight = 20.sp,
-        maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 10.dp)
-            .animateContentSize()
-            .heightIn(max = cap)
-            .then(if (scrolls) Modifier.nestedScroll(KeepPageScroll) else Modifier)
-            .then(if (open) Modifier.verticalScroll(scroll) else Modifier)
-            .clickable(interactionSource = touch, indication = null) { open = !open },
-    )
-}
-
-// text sits inside pager so leftover drag at its ends flips clip
-private object KeepPageScroll : NestedScrollConnection {
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(0f, available.y)
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(0f, available.y)
-}
-
-// tail cut by hand so bold more lands on last line not after ellipsis
-private fun clipBody(overview: String, open: Boolean) = buildAnnotatedString {
-    val flat = overview.replace('\n', ' ').trim()
-    if (open) {
-        append(flat)
-        append("  ")
-        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("less") }
-        return@buildAnnotatedString
-    }
-    if (flat.length <= 44) return@buildAnnotatedString append(flat)
-    append(flat.take(44).substringBeforeLast(' '))
-    append(" … ")
-    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("more") }
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- home: the clip feed plays dramabear's vertical short dramas instead of youtube
+  clips, with an episode picker behind each reel; the detail sheet keeps its trailer.
 - social: title reactions replace likes, comment count sits beside player icon.
 - player: a hung stream gives up instead of spinning. 15s with no first frame drops
   the resume offset, and a host that stops answering is banned for five minutes.

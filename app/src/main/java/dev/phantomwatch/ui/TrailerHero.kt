@@ -48,10 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -60,6 +61,9 @@ import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
+import dev.phantomwatch.player.ClipCache
+import dev.phantomwatch.player.ClipResolver
+import dev.phantomwatch.player.Preview
 import dev.phantomwatch.player.TrailerAudio
 import dev.phantomwatch.player.TrailerCache
 import dev.phantomwatch.player.TrailerBridge
@@ -71,7 +75,7 @@ import kotlinx.coroutines.isActive
 // poster shows while it resolves or if youtube refuses
 @Composable
 internal fun TrailerHero(
-    videoId: String,
+    preview: Preview,
     poster: String?,
     modifier: Modifier = Modifier,
     onSurface: (TextureView?) -> Unit = {},
@@ -80,21 +84,22 @@ internal fun TrailerHero(
 ) {
     val chrome = LocalTrailerChrome.current
     val ctx = LocalContext.current
-    var stream by remember(videoId) { mutableStateOf<TrailerBridge.Result?>(null) }
+    val feed = preview is Preview.Reel
+    var stream by remember(preview.key) { mutableStateOf<Resolved?>(null) }
     var muted by remember { mutableStateOf(false) }
-    var paused by remember(videoId) { mutableStateOf(false) }
-    var started by remember(videoId) { mutableStateOf(false) }
-    var buffering by remember(videoId) { mutableStateOf(true) }
-    var pos by remember(videoId) { mutableStateOf(0L) }
+    var paused by remember(preview.key) { mutableStateOf(false) }
+    var started by remember(preview.key) { mutableStateOf(false) }
+    var buffering by remember(preview.key) { mutableStateOf(true) }
+    var pos by remember(preview.key) { mutableStateOf(0L) }
     // read inside draw scope only so a frame tick repaints bar without recomposing
-    val frac = remember(videoId) { mutableFloatStateOf(0f) }
+    val frac = remember(preview.key) { mutableFloatStateOf(0f) }
     // prewarmed clip only needs enough lead to start on swipe, rest gets stolen
     // from the clip actually playing
-    val exo = remember(videoId) {
+    val exo = remember(preview.key) {
         val b = if (audio != null) ExoPlayer.Builder(ctx, audio.renderers(ctx)) else ExoPlayer.Builder(ctx)
         val cap = if (chrome.prewarm) 12_000 else 30_000
         b.setLoadControl(loadControl(cap, startMs = 800, minBufferMs = cap))
-            .build().also { AppLog.d("trailer make $videoId ${System.identityHashCode(it)}") }
+            .build().also { AppLog.d("trailer make ${preview.key} ${System.identityHashCode(it)}") }
     }
     val fade by animateFloatAsState(if (started) 1f else 0f, label = "trailerFade")
 
@@ -103,7 +108,7 @@ internal fun TrailerHero(
         paused = !exo.playWhenReady
     }
 
-    DisposableEffect(videoId) {
+    DisposableEffect(preview.key) {
         val l = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 started = true
@@ -121,20 +126,32 @@ internal fun TrailerHero(
         exo.addListener(l)
         onDispose {
             exo.removeListener(l)
-            AppLog.d("trailer release $videoId")
+            AppLog.d("trailer release ${preview.key}")
             exo.release()
             onSurface(null)
         }
     }
-    LaunchedEffect(videoId) {
-        TrailerBridge.warm()
-        stream = TrailerBridge.resolve(videoId)
+    LaunchedEffect(preview) {
+        stream = when (preview) {
+            is Preview.Reel ->
+                ClipResolver.episode(preview.dramaId, preview.episode)?.let { Resolved.Hls(it, true) }
+            is Preview.YouTube -> {
+                TrailerBridge.warm()
+                TrailerBridge.resolve(preview.videoId)?.let { r ->
+                    when {
+                        r.hls != null -> Resolved.Hls(r.hls, true)
+                        r.video != null && r.audio != null -> Resolved.Split(r.video, r.audio)
+                        else -> null
+                    }
+                }
+            }
+        }
     }
     // keyed on url, same stream twice must not reload source while playing
-    LaunchedEffect(stream?.hls ?: stream?.video) {
+    LaunchedEffect(stream) {
         val s = stream ?: return@LaunchedEffect
-        AppLog.d("trailer src ${if (s.hls != null) "hls" else "adaptive"} audio=${audio != null}")
-        exo.setMediaSource(source(ctx, s))
+        AppLog.d("trailer src ${if (s is Resolved.Hls) "hls" else "adaptive"} audio=${audio != null}")
+        exo.setMediaSource(source(ctx, s, feed))
         exo.volume = if (muted || chrome.prewarm) 0f else 1f
         exo.repeatMode = Player.REPEAT_MODE_ONE
         exo.playWhenReady = !chrome.prewarm
@@ -258,14 +275,25 @@ internal fun TrailerHero(
     }
 }
 
-private fun source(ctx: Context, s: TrailerBridge.Result): MediaSource {
-    val hls = s.hls
-    if (hls != null) {
-        return HlsMediaSource.Factory(TrailerCache.dataSource(ctx)).createMediaSource(MediaItem.fromUri(hls))
+// youtube hands hls or split tracks, a reel is always one hls episode
+private sealed interface Resolved {
+    data class Hls(val url: String, val isHls: Boolean) : Resolved
+    data class Split(val video: String, val audio: String) : Resolved
+}
+
+private fun source(ctx: Context, r: Resolved, feed: Boolean): MediaSource = when (r) {
+    is Resolved.Split -> {
+        val factory = ProgressiveMediaSource.Factory(TrailerCache.dataSource(ctx))
+        MergingMediaSource(
+            factory.createMediaSource(MediaItem.fromUri(r.video)),
+            factory.createMediaSource(MediaItem.fromUri(r.audio)),
+        )
     }
-    val factory = ProgressiveMediaSource.Factory(TrailerCache.dataSource(ctx))
-    return MergingMediaSource(
-        factory.createMediaSource(MediaItem.fromUri(s.video!!)),
-        factory.createMediaSource(MediaItem.fromUri(s.audio!!)),
-    )
+    is Resolved.Hls -> {
+        val ds = if (feed) ClipCache.dataSource(ctx) else TrailerCache.dataSource(ctx)
+        val item = MediaItem.Builder().setUri(r.url).apply {
+            if (r.isHls) setMimeType(MimeTypes.APPLICATION_M3U8)
+        }.build()
+        DefaultMediaSourceFactory(ds).createMediaSource(item)
+    }
 }

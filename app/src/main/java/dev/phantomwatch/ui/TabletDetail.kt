@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import dev.phantomwatch.player.Preview
 import dev.phantomwatch.player.TrailerAudio
 
 // the shared tablet layout, with the phone's trailer and glow behind it
@@ -31,7 +32,7 @@ internal fun TabletDetail(a: WideDetailArgs) {
             hero = { m ->
                 val trailer = a.d.trailer
                 if (trailer != null) {
-                    TrailerHero(trailer, art, m, { surface = it }, audio)
+                    TrailerHero(Preview.YouTube(trailer), art, m, { surface = it }, audio)
                 } else if (art != null) {
                     AsyncImage(art, contentDescription = null, modifier = m, contentScale = ContentScale.Crop)
                 }

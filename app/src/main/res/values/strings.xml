@@ -124,5 +124,6 @@
 <string name="you_sign_in_cancelled">Google sign-in: %1$s</string>
 <string name="you_about_up_to_date">Phantom Watch is up to date</string>
 <string name="clips_empty">No clips to show right now.</string>
+<string name="clips_episodes">Episode %1$d of %2$d</string>
 <string name="whats_new_okay">Okay</string>
 </resources>
