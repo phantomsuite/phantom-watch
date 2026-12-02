@@ -218,6 +218,7 @@ class BrowseState {
     var loaded by mutableStateOf(false)
     var loadedAt by mutableStateOf(0L)
     var hydrated by mutableStateOf(false)
+    var feedCountry by mutableStateOf("")
     val homeScroll = LazyListState()
 
     fun selectTab(index: Int) {
@@ -236,6 +237,7 @@ class BrowseState {
         if (rails.isNotEmpty() || trending.isNotEmpty()) return
         val o = runCatching { JSONObject(raw) }.getOrNull() ?: return
         if (o.optInt("v") != FEED_CACHE_VERSION) return
+        if (o.optString("c") != country.code) return
         val arr = o.optJSONArray("rails") ?: return
         val defs = railDefs(country).associateBy { it.key }
         val restored = (0 until arr.length()).mapNotNull { i ->
@@ -271,6 +273,7 @@ class BrowseState {
         val keep = rails.filter { it.items.isNotEmpty() && it.key in defs }
         if (trending.isEmpty() && keep.isEmpty()) return null
         val o = JSONObject().put("v", FEED_CACHE_VERSION)
+        o.put("c", country.code)
         o.put("at", nowMs())
         o.put("trending", JSONArray().also { a -> trending.forEach { a.put(titleJson(it)) } })
         o.put(

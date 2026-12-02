@@ -210,6 +210,15 @@ fun HomeScreen(
         if (nowMs() - browse.loadedAt > 6 * 60 * 60 * 1000L) loadBrowse()
     }
 
+    // a rail kept from the old country would hold its posters under the new name
+    LaunchedEffect(country.code) {
+        val moved = browse.feedCountry.isNotEmpty() && browse.feedCountry != country.code
+        browse.feedCountry = country.code
+        if (!moved) return@LaunchedEffect
+        browse.rails = emptyList()
+        loadBrowse()
+    }
+
     fun loadMoreRail(railKey: String) {
         val rail = browse.rails.firstOrNull { it.key == railKey } ?: return
         if (rail.loadingMore || rail.page >= rail.totalPages) return

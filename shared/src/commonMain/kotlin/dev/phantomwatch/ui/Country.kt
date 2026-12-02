@@ -1,6 +1,9 @@
 package dev.phantomwatch.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 data class Country(val code: String, val name: String)
 
@@ -19,8 +22,8 @@ expect fun deviceCountry(): Country
 // where host without own geo route asks for visitor country, blank means this origin
 object Geo {
     var url: String = ""
-    // manual override from settings; set by each platform at startup
-    var overrideCode: String = ""
+    // manual override from settings; state so changing region reloads the home feed
+    var overrideCode: String by mutableStateOf("")
 }
 
 // index of country Choice in settings catalog -> ISO code
